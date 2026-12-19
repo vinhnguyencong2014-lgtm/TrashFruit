@@ -9748,7 +9748,7 @@ window.__chatCmd = function (text) {
       if (!p.length) { say('Cú pháp: ' + usage[n], '#fca5a5'); return true; }
       if (n === 'give') {
         if (p.length < 2) { say('Cú pháp: ' + usage.give + '  • Đồ vật: beli, f, boss, level, heart, energy, bossunit, mastery, tên/ID trái hoặc vũ khí.', '#fca5a5'); return true; }
-        const to = p.shift(); let qty = 1; if (p.length > 1 && /^\d+$/.test(p[p.length - 1])) qty = Number(p.pop());
+        const to = p.shift(); let qty = 1; if (p.length > 1 && /^-?\d+$/.test(p[p.length - 1])) qty = Number(p.pop());
         const item = p.join(' '); if (!resolveItem(item)) { say('⚠️ Không tìm thấy vật phẩm "' + item + '" (beli, f, boss, id/tên trái hoặc vũ khí)', '#fca5a5'); return true; }
         const t = findTarget(to);
         if (!t || t.amb) { say(t ? '⚠️ Nhiều người trùng tên' : '⚠️ Không thấy người chơi "' + to + '"', '#fca5a5'); return true; }
