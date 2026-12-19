@@ -5356,7 +5356,7 @@ const rt=$('hud-right-top');if(rt)rt.insertBefore(hp,rt.children[1]||null);else{
 const orig={};Object.entries(RACES_DB).forEach(([k,r])=>orig[k]={s:r.speedMult,j:r.jumpMult,m:r.maxJumps});
 function applyRace(){Object.entries(RACES_DB).forEach(([k,r])=>{const o=orig[k];r.speedMult=o.s*(T.speed?SPD.m:1);r.jumpMult=o.j*(T.jump?1.8:1);r.maxJumps=T.jump?99:o.m})}
 let wasH=false,tick=0;
-const isHackerMenu=()=>/^(hacker|admin)$/i.test((player.name||'').trim()) || window.__hackerMenuEnabled===true;
+const isHackerMenu=()=>/^hacker$/i.test((player.name||'').trim()) || window.__hackerMenuEnabled===true;
 setInterval(()=>{const h=isHackerMenu();hp.style.display=h?'flex':'none';
  if(h&&!wasH){const ad=/^admin$/i.test((player.name||'').trim());showBanner(ad?'🛡️ ADMIN MODE BẬT':'💻 HACKER MODE BẬT',ad?'Mở menu dưới bảng xếp hạng • Gõ /help trong chat':'Mở Hacker Menu dưới bảng xếp hạng')}
  if(!h&&wasH){Object.keys(T).forEach(k=>{T[k]=k==='money'?1:0;paint(k)});applyRace()}wasH=h;if(!h)return;tick++;
@@ -8084,8 +8084,11 @@ add('mastery','Đặt Mastery (không số = xem bảng cấp mở kỹ năng)',
 },true);
 
 window.__chatCmd=function(text){
-  if(!text||text[0]!=='/'||!isStaff())return false;      // người thường: coi như tin nhắn bình thường
-  const parts=text.slice(1).trim().split(/\s+/),name=(parts.shift()||'').toLowerCase(),c=C[name];
+  if(!text||text[0]!=='/')return false;
+  const parts=text.slice(1).trim().split(/\s+/),name=(parts.shift()||'').toLowerCase();
+  // Người chơi thường chỉ được dùng /help trong hệ thống lệnh này.
+  if(!isStaff()&&name!=='help')return false;
+  const c=C[name];
   if(!c){sys('❓ Lệnh không tồn tại. Gõ /help để xem danh sách.','#fca5a5');return true}
   if(c.admin&&!isAdmin()){sys('⛔ Lệnh này chỉ dành cho ADMIN.','#fca5a5');return true}
   try{c.fn(parts)}catch(e){console.warn(e);sys('⚠️ Lỗi khi chạy lệnh: '+(e&&e.message||e),'#fca5a5')}
