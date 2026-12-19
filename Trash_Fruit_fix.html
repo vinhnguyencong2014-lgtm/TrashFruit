@@ -1934,7 +1934,7 @@ html.m-mode #mob-joy { display: block; }
                 player.faction = FACTIONS_DB[d.faction] ? d.faction : 'pirate';
                 player.unlockedRaces = Array.isArray(d.unlockedRaces) ? [...new Set(['human', 'shark', 'rabbit', 'angel', ...d.unlockedRaces.filter(id => ['demon','forerunner','cyborg','supersonic','tienma'].includes(id))])] : ['human', 'shark', 'rabbit', 'angel'];
                 player.race = RACES_DB[d.race] && player.unlockedRaces.includes(d.race) ? d.race : 'human';
-                player.level = Number.isFinite(Number(d.level)) ? Number(d.level) : 1;
+                player.level = Number.isFinite(d.level) ? d.level : 1;
                 player.exp = d.exp || 0;
                 player.maxExp = d.maxExp || 100;
                 player.beli = typeof d.beli === 'number' ? d.beli : 500;
@@ -5728,7 +5728,7 @@ bossObj.expReward *= 5;
 bossObj.beliReward *= 5;
 });
 // ---- Cấp tối đa: Sea 1 = 700, Sea 2 = 1500 ----
-function fixLevel(){player.maxExp=Math.max(1,80+player.level*12)}
+function fixLevel(){player.maxExp=Math.max(80,80+player.level*12)}
 const og=window.gainExpAndBeli;window.gainExpAndBeli=function(){const before=player.level,r=og.apply(this,arguments);
  if(window.__sea!==2&&player.level>=700){player.level=Math.max(700,before);player.exp=0}fixLevel();return r};
 const orec=window.getRecommendedFarmIsland;
@@ -6109,7 +6109,7 @@ window.gainExpAndBeli = function () {
     rt.capNoteAt = performance.now();
     showBanner('⛔ ĐÃ ĐẠT CẤP TỐI ĐA Lv. ' + cap, cap >= 1500 ? 'Lên Thiên Không Đảo → gặp Thiên Tôn để mở khóa Lv. ' + (SKY.tier === 0 ? 2000 : 3000) : 'Sang Sea 2 (Lv. 700) hoặc lên Thiên Không Đảo');
   }
-  player.maxExp = Math.max(1, 80 + player.level * 12);
+  player.maxExp = Math.max(80, 80 + player.level * 12);
   return r;
 };
 
@@ -6211,7 +6211,7 @@ function toggleAura() {
   showBanner(rt.auraOn ? '🔥 AURA: BẬT' : 'AURA: TẮT', rt.auraOn ? '+30% sát thương • −25% sát thương nhận' : '');
   refreshHud();
 }
-const maxDodges = () => 5 + Math.floor(player.level / 600);
+const maxDodges = () => 5 + Math.floor(Math.max(0, player.level) / 600);
 function toggleInstinct() {
   if (!need('instinct')) return;
   rt.instOn = !rt.instOn; rt.dodges = rt.instOn ? maxDodges() : 0; playSound('skill');
@@ -6563,7 +6563,33 @@ if (row) { reset.remove(); const keep = row.children[0], items = [...row.childre
   el('div', 'font-weight:900;color:#fde047', '⚙️ CÀI ĐẶT', menu); items.forEach(b => { b.style.width = '100%'; b.style.justifyContent = 'flex-start'; b.style.height = '30px'; b.style.padding = '0 10px'; menu.appendChild(b); });
   const pm = el('button', 'background:#a855f7;border:2px solid #000;border-radius:8px;height:30px;font-weight:900;font-size:12px;color:#fff;cursor:pointer', '💎 Trái Vĩnh Viễn', menu); pm.onclick = () => { menu.style.display = 'none'; permShop(); };
   const rb = el('button', 'background:#be123c;border:2px solid #000;border-radius:8px;height:30px;font-weight:900;font-size:12px;color:#fff;cursor:pointer', '♻️ Đặt lại nhân vật', menu); rb.onclick = () => { menu.style.display = 'none'; resetCharacterProfile(); };
-  gear.onclick = () => menu.style.display = menu.style.display === 'none' ? 'flex' : 'none'; menu.style.display = 'none'; }
+  gear.onclick = () => menu.style.display = menu.style.display === 'none' ? 'flex' : 'none'; menu.style.display = 'none';
+  /* bấm bất kỳ mục nào trong menu -> menu tự ẩn; bấm ra ngoài cũng ẩn */
+  menu.addEventListener('click', e => { if (e.target.closest('button')) menu.style.display = 'none'; });
+  document.addEventListener('pointerdown', e => { if (menu.style.display !== 'none' && !menu.contains(e.target) && !gear.contains(e.target)) menu.style.display = 'none'; }, true); }
+/* Đặt lại nhân vật: hộp xác nhận ngay trong trang (confirm() bị chặn) + chặn tự lưu đè lên dữ liệu vừa xóa */
+const _origReset = window.resetCharacterProfile;
+const _origSave = window.saveProgress;
+if (_origSave) window.saveProgress = function () { if (window.__resetting) return; return _origSave.apply(this, arguments); };
+window.resetCharacterProfile = function () {
+  if (document.getElementById('modal-reset')) return;
+  const w = el('div', 'position:fixed;inset:0;z-index:9990;background:#000a;display:flex;align-items:center;justify-content:center', '', document.body); w.id = 'modal-reset';
+  w.onmousedown = e => e.stopPropagation();
+  const p = el('div', 'width:min(92%,380px);background:#11141b;border:3px solid #000;border-radius:14px;padding:16px;color:#fff;font-family:Fredoka,sans-serif;text-align:center', '', w);
+  el('div', 'font-size:20px;font-weight:900;color:#fb7185;margin-bottom:6px', '♻️ ĐẶT LẠI NHÂN VẬT', p);
+  el('div', 'font-size:14px;color:#e2e8f0;line-height:1.45', 'Toàn bộ tiến trình hiện tại sẽ bị xóa. Bạn chắc chắn chứ?', p);
+  const r = el('div', 'display:flex;gap:8px;margin-top:14px', '', p);
+  const no = el('button', 'flex:1;height:36px;border-radius:10px;border:2px solid #000;background:#334155;color:#fff;font-weight:900;cursor:pointer', 'Hủy', r);
+  const yes = el('button', 'flex:1;height:36px;border-radius:10px;border:2px solid #000;background:#be123c;color:#fff;font-weight:900;cursor:pointer', 'Xóa & đặt lại', r);
+  no.onclick = () => w.remove();
+  yes.onclick = () => {
+    w.remove(); window.__resetting = true;
+    try { localStorage.removeItem('bf_last_state'); } catch (e) {}
+    const oc = window.confirm; window.confirm = () => true;
+    try { if (_origReset) _origReset.apply(window); else { localStorage.removeItem(STORAGE_KEY); location.reload(); } } finally { window.confirm = oc; }
+  };
+};
+window.resetProgress = function () { window.resetCharacterProfile(); };
 /* 2) Trái Vĩnh Viễn */
 const coins = () => LS('trash_bosscoin', 0), perms = () => LS('trash_perm', []);
 const _dm = window.damageEnemy; window.damageEnemy = function (e, a, c) { const was = e.dead, r = _dm.call(this, e, a, c);
@@ -7904,7 +7930,7 @@ add('help','Xem toàn bộ lệnh',()=>{
     ['kick',[],'/kick <tên> — kick người chơi khỏi server',true],
     ['ban',[],'/ban <tên> — cấm người chơi',true],
     ['unban',[],'/unban <tên> — gỡ cấm người chơi',true],
-    ['give',[],'/give <user> <đồ vật> <số lượng> — tặng vật phẩm, Level, Heart, Energy, Boss Unit hoặc Mastery vũ khí đang cầm.',true],
+    ['give',[],'/give <user> <đồ vật> <số lượng> — tặng vật phẩm, Level, Heart, Energy, Boss Unit hoặc Mastery vũ khí đang cầm. Số âm = trừ (level có thể xuống dưới 0, Heart/Energy tối thiểu 1).',true],
     ['rainfruit',[],'/rainfruit <trái gì hoặc all> <số lượng trái rơi> — làm trái đã chọn rơi quanh Admin; all chọn lần lượt từ đầu danh sách trái.',true]
   ];
   extra.forEach(([name,aliases,desc,admin])=>{
@@ -8038,20 +8064,8 @@ add('sea','Qua Sea',a=>{
 });
 add('home','Về Middle Town',()=>{const t=ISLANDS_DB.find(i=>i.id==='middle_town');tp(t.x,t.surfaceY+2,t.z+8);out('🏛️ Đã về Middle Town')});
 /* --- chỉ ADMIN --- */
-add('level','Cộng/trừ cấp (số âm để hạ cấp)',a=>{
-  const n=Math.floor(Number(a[0]));
-  if(!Number.isFinite(n)||!a.length)return out('Cú pháp: /level <số cấp> • Ví dụ: /level 10 hoặc /level -1','#fca5a5');
-  if(n<0){
-    const down=Math.min(5000,Math.abs(n)),old=player.level;
-    player.level-=down;player.exp=0;player.maxExp=Math.max(1,80+player.level*12);
-    player.statPoints=Math.max(0,player.statPoints-3*down);
-    player.maxHp=player.level>=0?100+15*player.level:Math.max(1,100+player.level);
-    player.maxEnergy=player.level>=0?100+10*player.level:Math.max(1,100+player.level);
-    player.hp=Math.min(player.hp,player.maxHp);player.energy=Math.min(player.energy,player.maxEnergy);
-    try{updateStatsModal();updateHUD();saveProgress(false)}catch(e){}
-    showBanner('📉 LEVEL DOWN','-'+(old-player.level)+' cấp • Lv. '+player.level);
-    return out('📉 Đã trừ '+down+' cấp. Level hiện tại: '+player.level);
-  }
+add('level','Đặt cấp',a=>{
+  const n=Math.floor(Number(a[0]));if(!(n>0))return out('Cú pháp: /level <số>','#fca5a5');
   let g=0;while(player.level<n&&g++<5000){const b=player.level;window.__rawGain(player.maxExp,0);if(player.level===b)break}
   try{updateHUD()}catch(e){}out('⭐ Cấp hiện tại: '+player.level+(player.level<n?'  (đã chạm giới hạn cấp)':''));
 },true);
@@ -8568,7 +8582,7 @@ const CT={
 };
 const fruitPool=rs=>Object.values(FRUITS_DB).filter(f=>f&&rs.includes(f.rarity)&&f.id!=='hacker');
 function loot(type){
-  const lv=player.level||1,base=300+lv*30,L={};
+  const lv=Math.max(1,player.level||1),base=300+lv*30,L={};
   const T={wood:[1,2,1,5,.05,[1,1],.04,['common','uncommon'],0],silver:[3,6,5,20,.3,[1,3],.1,['uncommon','rare'],.02],
     gold:[10,20,20,60,1,[2,8],.18,['rare','legendary'],.06],dragon:[30,60,100,300,1,[10,30],.3,['legendary','mythical'],.12]}[type];
   L.beli=Math.floor(base*rr(T[0],T[1]));L.f=ri(T[2],T[3]);
@@ -9615,42 +9629,33 @@ function resolveItem(item) {
   return null;
 }
 function applyGive(item, qty, from) {
-  const r = resolveItem(item);
-  qty = Math.max(-1e12, Math.min(1e12, Math.floor(Number(qty)) || 0));
+  const r = resolveItem(item); qty = Math.max(-1e12, Math.min(1e12, Math.floor(Number(qty)) || 1));
   if (!r) { say('⚠️ Nhận quà nhưng không biết vật phẩm "' + item + '"', '#fca5a5'); return false; }
-  if (r.k !== 'level' && qty <= 0) qty = 1;
-  if (r.k === 'level' && qty === 0) { say('⚠️ Level cần số khác 0.', '#fca5a5'); return false; }
-  if (r.k === 'beli') { player.beli += qty; try { updateHUD(); } catch (e) {} }
-  else if (r.k === 'f') window.addF && window.addF(qty);
-  else if (r.k === 'boss' || r.k === 'bossunit') SV('trash_bosscoin', (LS('trash_bosscoin', 0) || 0) + qty);
+  const neg = qty < 0;
+  if (neg && (r.k === 'fruit' || r.k === 'weapon')) { say('⚠️ Không thể trừ trái/vũ khí bằng số âm.', '#fca5a5'); return false; }
+  if (r.k === 'beli') { player.beli = Math.max(0, player.beli + qty); try { updateHUD(); } catch (e) {} }
+  else if (r.k === 'f') { const curF = LS('trash_f', 0) || 0; window.addF && window.addF(neg ? -Math.min(curF, -qty) : qty); }
+  else if (r.k === 'boss' || r.k === 'bossunit') SV('trash_bosscoin', Math.max(0, (LS('trash_bosscoin', 0) || 0) + qty));
   else if (r.k === 'level') {
-    if(qty<0){
-      const down=Math.min(5000,Math.abs(qty));
-      player.level-=down;player.exp=0;player.maxExp=Math.max(1,80+player.level*12);
-      player.statPoints=Math.max(0,player.statPoints-3*down);
-      player.maxHp=player.level>=0?100+15*player.level:Math.max(1,100+player.level);
-      player.maxEnergy=player.level>=0?100+10*player.level:Math.max(1,100+player.level);
-      player.hp=Math.min(player.hp,player.maxHp);player.energy=Math.min(player.energy,player.maxEnergy);
-    }else{
-      let g=0;while(g<Math.min(qty,5000)){const before=player.level;window.__rawGain(player.maxExp,0);g++;if(player.level===before)break;}
-    }
-    try{updateStatsModal();updateHUD();saveProgress(false)}catch(e){}
+    if (neg) { player.level += qty; player.exp = 0; player.maxExp = Math.max(80, 80 + player.level * 12); try { updateStatsModal(); } catch (e) {} }
+    else { let g=0; while(g<Math.min(qty,5000)){const before=player.level;window.__rawGain(player.maxExp,0);g++;if(player.level===before)break;} }
   }
-  else if (r.k === 'heart') { player.maxHp=Math.min(1e12,player.maxHp+qty);player.hp=Math.min(player.maxHp,player.hp+qty); }
-  else if (r.k === 'energy') { player.maxEnergy=Math.min(1e12,player.maxEnergy+qty);player.energy=Math.min(player.maxEnergy,player.energy+qty); }
+  else if (r.k === 'heart') { player.maxHp=Math.max(1,Math.min(1e12,player.maxHp+qty));player.hp=Math.max(1,Math.min(player.maxHp,player.hp+Math.max(0,qty))); }
+  else if (r.k === 'energy') { player.maxEnergy=Math.max(1,Math.min(1e12,player.maxEnergy+qty));player.energy=Math.max(1,Math.min(player.maxEnergy,player.energy+Math.max(0,qty))); }
   else if (r.k === 'mastery') {
     const key=player.equippedSlot===2&&player.weapon&&WEAPONS_DB[player.weapon]?player.weapon:null;
     const m=key&&player.mastery[key];
     if(!m){say('⚠️ Người nhận phải đang cầm vũ khí (ô số 2) để nhận Mastery.','#fca5a5');return false;}
-    m.lv=Math.min(1000,(m.lv||1)+qty);m.exp=0;m.maxExp=Math.floor(100*Math.pow(1.25,m.lv-1));
+    m.lv=Math.max(1,Math.min(1000,(m.lv||1)+qty));m.exp=0;m.maxExp=Math.floor(100*Math.pow(1.25,m.lv-1));
     try{updateMasteryPanel()}catch(e){}
   }
   else if (r.k === 'fruit') storeFruitInInventory(r.id, Math.min(qty, 99));
   else if (r.k === 'weapon') { if (!player.ownedWeapons.includes(r.id)) player.ownedWeapons.push(r.id); }
   try { updateHUD(); } catch(e) {}
   try { saveProgress(false); } catch (e) {}
-  banner('🎁 NHẬN QUÀ' + (from ? ' TỪ ' + String(from).toUpperCase() : ''), '+' + qty.toLocaleString() + ' ' + r.name);
-  say('🎁 Bạn nhận ' + qty.toLocaleString() + ' ' + r.name + (from ? ' từ ' + from : ''), '#fde047');
+  const amt = Math.abs(qty).toLocaleString();
+  banner((neg ? '📉 BỊ TRỪ' : '🎁 NHẬN QUÀ') + (from ? ' TỪ ' + String(from).toUpperCase() : ''), (neg ? '-' : '+') + amt + ' ' + r.name);
+  say(neg ? '📉 Bạn bị trừ ' + amt + ' ' + r.name + (from ? ' bởi ' + from : '') : '🎁 Bạn nhận ' + amt + ' ' + r.name + (from ? ' từ ' + from : ''), neg ? '#fca5a5' : '#fde047');
   return r;
 }
 const bye = (a, b) => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000e;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:Fredoka,sans-serif;text-align:center'; d.innerHTML = '<div style="font-size:42px;font-weight:900;color:#f87171">' + a + '</div><div style="margin-top:10px;opacity:.8">' + b + '</div>'; document.body.appendChild(d); };
@@ -9744,11 +9749,11 @@ window.__chatCmd = function (text) {
     if (n === 'leave' || n === 'thoat') { if (window.__kamuiBack) window.__kamuiBack(); return true; }
     if (['kick', 'ban', 'unban', 'give'].includes(n)) {
       if (!isAdm()) return prev ? prev(text) : false;
-      const usage = { kick: '/kick <user>', ban: '/ban <user>', unban: '/unban <user>', give: '/give <user> <đồ vật> <số lượng>' };
+      const usage = { kick: '/kick <user>', ban: '/ban <user>', unban: '/unban <user>', give: '/give <user> <đồ vật> <số lượng (âm để trừ)>' };
       if (!p.length) { say('Cú pháp: ' + usage[n], '#fca5a5'); return true; }
       if (n === 'give') {
-        if (p.length < 2) { say('Cú pháp: ' + usage.give + '  • Đồ vật: beli, f, boss, level, heart, energy, bossunit, mastery, tên/ID trái hoặc vũ khí.', '#fca5a5'); return true; }
-        const to = p.shift(); let qty = 1; if (p.length > 1 && /^-?\d+$/.test(p[p.length - 1])) qty = Number(p.pop());
+        if (p.length < 2) { say('Cú pháp: ' + usage.give + '  • Đồ vật: beli, f, boss, level, heart, energy, bossunit, mastery, tên/ID trái hoặc vũ khí. Dùng số âm để trừ (VD: /give user level -1).', '#fca5a5'); return true; }
+        const to = p.shift(); let qty = 1; if (p.length > 1 && /^[+-]?\d+$/.test(p[p.length - 1])) qty = Number(p.pop());
         const item = p.join(' '); if (!resolveItem(item)) { say('⚠️ Không tìm thấy vật phẩm "' + item + '" (beli, f, boss, id/tên trái hoặc vũ khí)', '#fca5a5'); return true; }
         const t = findTarget(to);
         if (!t || t.amb) { say(t ? '⚠️ Nhiều người trùng tên' : '⚠️ Không thấy người chơi "' + to + '"', '#fca5a5'); return true; }
