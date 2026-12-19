@@ -1934,7 +1934,7 @@ html.m-mode #mob-joy { display: block; }
                 player.faction = FACTIONS_DB[d.faction] ? d.faction : 'pirate';
                 player.unlockedRaces = Array.isArray(d.unlockedRaces) ? [...new Set(['human', 'shark', 'rabbit', 'angel', ...d.unlockedRaces.filter(id => ['demon','forerunner','cyborg','supersonic','tienma'].includes(id))])] : ['human', 'shark', 'rabbit', 'angel'];
                 player.race = RACES_DB[d.race] && player.unlockedRaces.includes(d.race) ? d.race : 'human';
-                player.level = d.level || 1;
+                player.level = Number.isFinite(Number(d.level)) ? Number(d.level) : 1;
                 player.exp = d.exp || 0;
                 player.maxExp = d.maxExp || 100;
                 player.beli = typeof d.beli === 'number' ? d.beli : 500;
@@ -5728,7 +5728,7 @@ bossObj.expReward *= 5;
 bossObj.beliReward *= 5;
 });
 // ---- Cấp tối đa: Sea 1 = 700, Sea 2 = 1500 ----
-function fixLevel(){player.maxExp=80+player.level*12}
+function fixLevel(){player.maxExp=Math.max(1,80+player.level*12)}
 const og=window.gainExpAndBeli;window.gainExpAndBeli=function(){const before=player.level,r=og.apply(this,arguments);
  if(window.__sea!==2&&player.level>=700){player.level=Math.max(700,before);player.exp=0}fixLevel();return r};
 const orec=window.getRecommendedFarmIsland;
@@ -6109,7 +6109,7 @@ window.gainExpAndBeli = function () {
     rt.capNoteAt = performance.now();
     showBanner('⛔ ĐÃ ĐẠT CẤP TỐI ĐA Lv. ' + cap, cap >= 1500 ? 'Lên Thiên Không Đảo → gặp Thiên Tôn để mở khóa Lv. ' + (SKY.tier === 0 ? 2000 : 3000) : 'Sang Sea 2 (Lv. 700) hoặc lên Thiên Không Đảo');
   }
-  player.maxExp = 80 + player.level * 12;
+  player.maxExp = Math.max(1, 80 + player.level * 12);
   return r;
 };
 
@@ -7884,7 +7884,7 @@ add('help','Xem toàn bộ lệnh',()=>{
     fruits:3,fruit:3,eat:3,weapons:3,weapon:3,
     beli:4,stat:4,level:4,mastery:4,damage:4,heart:4,energy:4,heal:4,god:4,
     killall:5,announce:5,kick:5,ban:5,unban:5,give:5,f:5,bossunit:5,
-    perspective:6,persp:6,pov:6,leave:6,thoat:6
+    perspective:6,persp:6,pov:6,leave:6,thoat:6,rainfruit:5
   };
   const done=new Set();
   Object.keys(C).forEach(k=>{
@@ -7904,7 +7904,8 @@ add('help','Xem toàn bộ lệnh',()=>{
     ['kick',[],'/kick <tên> — kick người chơi khỏi server',true],
     ['ban',[],'/ban <tên> — cấm người chơi',true],
     ['unban',[],'/unban <tên> — gỡ cấm người chơi',true],
-    ['give',[],'/give <user> <đồ vật> <số lượng> — tặng vật phẩm cho người chơi.',true]
+    ['give',[],'/give <user> <đồ vật> <số lượng> — tặng vật phẩm, Level, Heart, Energy, Boss Unit hoặc Mastery vũ khí đang cầm.',true],
+    ['rainfruit',[],'/rainfruit <trái gì hoặc all> <số lượng trái rơi> — làm trái đã chọn rơi quanh Admin; all chọn lần lượt từ đầu danh sách trái.',true]
   ];
   extra.forEach(([name,aliases,desc,admin])=>{
     if(done.has(name))return;
@@ -8037,8 +8038,20 @@ add('sea','Qua Sea',a=>{
 });
 add('home','Về Middle Town',()=>{const t=ISLANDS_DB.find(i=>i.id==='middle_town');tp(t.x,t.surfaceY+2,t.z+8);out('🏛️ Đã về Middle Town')});
 /* --- chỉ ADMIN --- */
-add('level','Đặt cấp',a=>{
-  const n=Math.floor(Number(a[0]));if(!(n>0))return out('Cú pháp: /level <số>','#fca5a5');
+add('level','Cộng/trừ cấp (số âm để hạ cấp)',a=>{
+  const n=Math.floor(Number(a[0]));
+  if(!Number.isFinite(n)||!a.length)return out('Cú pháp: /level <số cấp> • Ví dụ: /level 10 hoặc /level -1','#fca5a5');
+  if(n<0){
+    const down=Math.min(5000,Math.abs(n)),old=player.level;
+    player.level-=down;player.exp=0;player.maxExp=Math.max(1,80+player.level*12);
+    player.statPoints=Math.max(0,player.statPoints-3*down);
+    player.maxHp=player.level>=0?100+15*player.level:Math.max(1,100+player.level);
+    player.maxEnergy=player.level>=0?100+10*player.level:Math.max(1,100+player.level);
+    player.hp=Math.min(player.hp,player.maxHp);player.energy=Math.min(player.energy,player.maxEnergy);
+    try{updateStatsModal();updateHUD();saveProgress(false)}catch(e){}
+    showBanner('📉 LEVEL DOWN','-'+(old-player.level)+' cấp • Lv. '+player.level);
+    return out('📉 Đã trừ '+down+' cấp. Level hiện tại: '+player.level);
+  }
   let g=0;while(player.level<n&&g++<5000){const b=player.level;window.__rawGain(player.maxExp,0);if(player.level===b)break}
   try{updateHUD()}catch(e){}out('⭐ Cấp hiện tại: '+player.level+(player.level<n?'  (đã chạm giới hạn cấp)':''));
 },true);
@@ -9592,18 +9605,49 @@ function resolveItem(item) {
   if (['beli', 'tien', 'money', 'cash'].includes(q)) return { k: 'beli', name: 'Beli' };
   if (['f', 'diemf'].includes(q)) return { k: 'f', name: 'F' };
   if (['boss', 'bosscoin', 'diemboss', 'bosspoint'].includes(q)) return { k: 'boss', name: 'Điểm Boss' };
+  if (['level', 'capdo', 'lv'].includes(q)) return { k: 'level', name: 'Level' };
+  if (['heart', 'hp', 'mau'].includes(q)) return { k: 'heart', name: 'Heart' };
+  if (['energy', 'nangluong', 'ene'].includes(q)) return { k: 'energy', name: 'Energy' };
+  if (['bossunit', 'bossunits'].includes(q)) return { k: 'bossunit', name: 'Boss Unit' };
+  if (['mastery', 'thanhthao'].includes(q)) return { k: 'mastery', name: 'Mastery vũ khí đang dùng' };
   try { const e = Object.entries(FRUITS_DB); let m = e.find(([k, v]) => norm(k) === q) || e.find(([k, v]) => norm(v.name) === q) || e.find(([k, v]) => norm(v.name).includes(q) || norm(k).includes(q)); if (m) return { k: 'fruit', id: m[0], name: String(m[1].name || m[0]) }; } catch (e) {}
   try { const e = Object.entries(WEAPONS_DB); let m = e.find(([k, v]) => norm(k) === q) || e.find(([k, v]) => norm(v.name) === q || norm(v.shortName) === q) || e.find(([k, v]) => norm(v.name).includes(q) || norm(k).includes(q)); if (m) return { k: 'weapon', id: m[0], name: String(m[1].name || m[0]) }; } catch (e) {}
   return null;
 }
 function applyGive(item, qty, from) {
-  const r = resolveItem(item); qty = Math.max(1, Math.min(1e12, Math.floor(Number(qty)) || 1));
+  const r = resolveItem(item);
+  qty = Math.max(-1e12, Math.min(1e12, Math.floor(Number(qty)) || 0));
   if (!r) { say('⚠️ Nhận quà nhưng không biết vật phẩm "' + item + '"', '#fca5a5'); return false; }
+  if (r.k !== 'level' && qty <= 0) qty = 1;
+  if (r.k === 'level' && qty === 0) { say('⚠️ Level cần số khác 0.', '#fca5a5'); return false; }
   if (r.k === 'beli') { player.beli += qty; try { updateHUD(); } catch (e) {} }
   else if (r.k === 'f') window.addF && window.addF(qty);
-  else if (r.k === 'boss') SV('trash_bosscoin', (LS('trash_bosscoin', 0) || 0) + qty);
+  else if (r.k === 'boss' || r.k === 'bossunit') SV('trash_bosscoin', (LS('trash_bosscoin', 0) || 0) + qty);
+  else if (r.k === 'level') {
+    if(qty<0){
+      const down=Math.min(5000,Math.abs(qty));
+      player.level-=down;player.exp=0;player.maxExp=Math.max(1,80+player.level*12);
+      player.statPoints=Math.max(0,player.statPoints-3*down);
+      player.maxHp=player.level>=0?100+15*player.level:Math.max(1,100+player.level);
+      player.maxEnergy=player.level>=0?100+10*player.level:Math.max(1,100+player.level);
+      player.hp=Math.min(player.hp,player.maxHp);player.energy=Math.min(player.energy,player.maxEnergy);
+    }else{
+      let g=0;while(g<Math.min(qty,5000)){const before=player.level;window.__rawGain(player.maxExp,0);g++;if(player.level===before)break;}
+    }
+    try{updateStatsModal();updateHUD();saveProgress(false)}catch(e){}
+  }
+  else if (r.k === 'heart') { player.maxHp=Math.min(1e12,player.maxHp+qty);player.hp=Math.min(player.maxHp,player.hp+qty); }
+  else if (r.k === 'energy') { player.maxEnergy=Math.min(1e12,player.maxEnergy+qty);player.energy=Math.min(player.maxEnergy,player.energy+qty); }
+  else if (r.k === 'mastery') {
+    const key=player.equippedSlot===2&&player.weapon&&WEAPONS_DB[player.weapon]?player.weapon:null;
+    const m=key&&player.mastery[key];
+    if(!m){say('⚠️ Người nhận phải đang cầm vũ khí (ô số 2) để nhận Mastery.','#fca5a5');return false;}
+    m.lv=Math.min(1000,(m.lv||1)+qty);m.exp=0;m.maxExp=Math.floor(100*Math.pow(1.25,m.lv-1));
+    try{updateMasteryPanel()}catch(e){}
+  }
   else if (r.k === 'fruit') storeFruitInInventory(r.id, Math.min(qty, 99));
   else if (r.k === 'weapon') { if (!player.ownedWeapons.includes(r.id)) player.ownedWeapons.push(r.id); }
+  try { updateHUD(); } catch(e) {}
   try { saveProgress(false); } catch (e) {}
   banner('🎁 NHẬN QUÀ' + (from ? ' TỪ ' + String(from).toUpperCase() : ''), '+' + qty.toLocaleString() + ' ' + r.name);
   say('🎁 Bạn nhận ' + qty.toLocaleString() + ' ' + r.name + (from ? ' từ ' + from : ''), '#fde047');
@@ -9652,9 +9696,35 @@ function findTarget(nm) {
   if (String(myName()).toLowerCase() === q) return { self: true, name: myName() };
   return m.length > 1 ? { amb: true } : null;
 }
+function rainDropFruit(id, index) {
+  const f=FRUITS_DB[id]; if(!f) return false;
+  const a=index*2.399963229728653, r=4.5+Math.sqrt(index)*1.35;
+  const x=player.pos.x+Math.cos(a)*r, z=player.pos.z+Math.sin(a)*r, gy=getGroundHeight(x,z)+1.35;
+  const g=makeBloxFruit(f);g.position.set(x,gy,z);scene.add(g);
+  const label=createWorldLabel(g,2.7,`<div class="fruit-tag"><div class="fruit-name">${f.shortName||f.name} Fruit</div><div class="fruit-rar">${String(f.rarity||'').toUpperCase()}</div></div>`,{maxDistance:260,minScale:.7});
+  const uid='rf'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  droppedFruits.push({fruitId:id,mesh:g,label,baseY:gy,user:true,uid,lock:Date.now()+1500});
+  try{window.__mpSend&&window.__mpSend({t:'fdrop',uid,fid:id,x,y:gy,z})}catch(e){}
+  return true;
+}
 window.__chatCmd = function (text) {
   if (text && text[0] === '/') {
     const p = text.slice(1).trim().split(/\s+/), n = (p.shift() || '').toLowerCase();
+    if (n === 'rainfruit') {
+      if(!isAdm()){say('⛔ Lệnh này chỉ dành cho ADMIN.','#fca5a5');return true;}
+      if(p.length<2){say('Cú pháp: /rainfruit <trái gì hoặc all> <số lượng trái rơi>','#fca5a5');return true;}
+      const q=p.slice(0,-1).join(' '),count=Math.floor(Number(p[p.length-1]));
+      if(!Number.isFinite(count)||count<1){say('⚠️ Số lượng phải từ 1 trở lên.','#fca5a5');return true;}
+      const ids=Object.keys(FRUITS_DB);let chosen=[];
+      if(norm(q)==='all') chosen=ids.slice(0,Math.min(count,ids.length));
+      else {
+        const item=resolveItem(q);
+        if(!item||item.k!=='fruit'){say('⚠️ Không tìm thấy trái "'+q+'".','#fca5a5');return true;}
+        chosen=Array(Math.min(count,100)).fill(item.id);
+      }
+      let made=0;chosen.forEach((id,i)=>{if(rainDropFruit(id,made))made++;});
+      say('🍎 Đã làm rơi '+made+' trái quanh bạn.','#bbf7d0');return true;
+    }
     if (n === 'hacker') {
       window.__hackerMenuEnabled = !window.__hackerMenuEnabled;
       say(window.__hackerMenuEnabled ? '💻 Đã bật Hacker Menu. Menu sẽ hiện dưới bảng xếp hạng.' : '💻 Đã tắt Hacker Menu.', '#bbf7d0');
@@ -9674,10 +9744,10 @@ window.__chatCmd = function (text) {
     if (n === 'leave' || n === 'thoat') { if (window.__kamuiBack) window.__kamuiBack(); return true; }
     if (['kick', 'ban', 'unban', 'give'].includes(n)) {
       if (!isAdm()) return prev ? prev(text) : false;
-      const usage = { kick: '/kick <user>', ban: '/ban <user>', unban: '/unban <user>', give: '/give <user> <vật phẩm> <số lượng>' };
+      const usage = { kick: '/kick <user>', ban: '/ban <user>', unban: '/unban <user>', give: '/give <user> <đồ vật> <số lượng>' };
       if (!p.length) { say('Cú pháp: ' + usage[n], '#fca5a5'); return true; }
       if (n === 'give') {
-        if (p.length < 2) { say('Cú pháp: ' + usage.give + '  (vd: /give Bob beli 1000000, /give Bob dragon_east 1, /give Bob f 500)', '#fca5a5'); return true; }
+        if (p.length < 2) { say('Cú pháp: ' + usage.give + '  • Đồ vật: beli, f, boss, level, heart, energy, bossunit, mastery, tên/ID trái hoặc vũ khí.', '#fca5a5'); return true; }
         const to = p.shift(); let qty = 1; if (p.length > 1 && /^\d+$/.test(p[p.length - 1])) qty = Number(p.pop());
         const item = p.join(' '); if (!resolveItem(item)) { say('⚠️ Không tìm thấy vật phẩm "' + item + '" (beli, f, boss, id/tên trái hoặc vũ khí)', '#fca5a5'); return true; }
         const t = findTarget(to);
