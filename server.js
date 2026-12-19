@@ -32,7 +32,7 @@ wss.on('connection', ws => {
       if (d.k === 'ban') bans.add(lc(to));
       if (!tg.length) return ws.send(JSON.stringify({ t: 'sys', m: d.k === 'ban' ? 'Đã ban ' + to + ' (không online)' : 'Không thấy người chơi ' + to }));
       tg.forEach(c => {
-        if (d.k === 'give') c.send(JSON.stringify({ t: 'give', from: ws.name, item: String(d.item || '').slice(0, 40), qty: Math.max(1, Math.min(1e12, Math.floor(Number(d.qty)) || 1)) }));
+        if (d.k === 'give') c.send(JSON.stringify({ t: 'give', from: ws.name, item: String(d.item || '').slice(0, 40), qty: Math.max(-1e12, Math.min(1e12, Math.floor(Number(d.qty)) || 1)) }));
         else { c.send(JSON.stringify({ t: d.k === 'ban' ? 'banned' : 'kicked' })); setTimeout(() => c.close(), 100); }
       });
       return ws.send(JSON.stringify({ t: 'sys', m: 'Đã ' + d.k + ' ' + to }));
