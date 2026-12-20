@@ -44,6 +44,13 @@ let nextPlayerId = 1;
 const droppedFruits = new Map();
 const bannedNames = new Set();
 
+// Boss đã bị hạ: key -> thời điểm hồi sinh (ms). Người vào sau vẫn thấy boss đã chết.
+const deadBosses = new Map();
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, until] of deadBosses) if (until <= now) deadBosses.delete(k);
+}, 30000);
+
 const cleanString = (value, maxLength, fallback = '') =>
   (typeof value === 'string' ? value : fallback).slice(0, maxLength);
 
@@ -148,6 +155,15 @@ wss.on('connection', socket => {
     });
   }
 
+  // Gửi các boss đang chết cho người vừa tham gia.
+  {
+    const now = Date.now();
+    for (const [k, until] of deadBosses) {
+      if (until <= now) { deadBosses.delete(k); continue; }
+      sendToOne(socket, { t: 'edead', k, rt: Math.ceil((until - now) / 1000) });
+    }
+  }
+
   socket.on('error', () => {});
 
   socket.on('message', raw => {
@@ -184,8 +200,12 @@ wss.on('connection', socket => {
       socket.faction = data.f === 'marine' ? 'marine' : 'pirate';
       socket.pos = { x: data.x, y: data.y, z: data.z };
       const incomingMax = Number.isFinite(data.maxHp) ? Math.max(1, Math.min(1000000, data.maxHp)) : socket.maxHp;
-      if (!socket.hpInitialized) { socket.maxHp = incomingMax; socket.hp = Number.isFinite(data.hp) ? Math.max(1, Math.min(incomingMax, data.hp)) : incomingMax; socket.hpInitialized = true; }
-      else if (incomingMax !== socket.maxHp) { socket.maxHp = incomingMax; socket.hp = Math.min(socket.hp, socket.maxHp); }
+      socket.maxHp = incomingMax;
+      // Máu do client tự hồi/ăn/hồi sinh nên tin client, trừ ngay sau khi vừa bị đánh (tránh ghi đè sát thương PvP).
+      if (!socket.hpInitialized || Date.now() - (socket.lastDamagedAt || 0) > 400) {
+        socket.hp = Number.isFinite(data.hp) ? Math.max(0, Math.min(incomingMax, data.hp)) : Math.min(socket.hp, incomingMax);
+      }
+      socket.hpInitialized = true;
       sendToPlayers({
         t: 'pos',
         id: socket.id,
@@ -224,13 +244,14 @@ wss.on('connection', socket => {
       if (Math.hypot(cx - socket.pos.x, cz - socket.pos.z) > 60) return;
       for (const target of connectedPlayers()) {
         if (target === socket || !target.pos || target.hp <= 0) continue;
-        if (target.faction && socket.faction && target.faction === socket.faction) continue;
         const dist = Math.hypot(target.pos.x - cx, target.pos.z - cz);
         if (dist > radius + 1.5) continue;
         const actual = Math.min(target.hp, damage);
         target.hp = Math.max(0, target.hp - actual);
+        target.lastDamagedAt = Date.now();
         sendToPlayers({ t: 'pvpDamage', targetId: target.id, attackerId: socket.id,
-          attacker: socket.name, target: target.name, amount: actual, hp: target.hp, maxHp: target.maxHp });
+          attacker: socket.name, target: target.name, amount: actual, hp: target.hp, maxHp: target.maxHp,
+          ax: socket.pos.x, az: socket.pos.z });
       }
       return;
     }
@@ -302,6 +323,20 @@ wss.on('connection', socket => {
       if (droppedFruits.delete(data.uid)) {
         sendToPlayers({ t: 'fpick', uid: data.uid }, socket);
       }
+      return;
+    }
+
+    // Boss bị hạ: báo cho mọi người để boss biến mất ở máy của họ.
+    if (
+      data.t === 'edead' &&
+      typeof data.k === 'string' &&
+      data.k.length > 0 &&
+      data.k.length <= 64 &&
+      Number.isFinite(data.rt)
+    ) {
+      const rt = Math.max(1, Math.min(3600, Math.round(data.rt)));
+      deadBosses.set(data.k, Date.now() + rt * 1000);
+      sendToPlayers({ t: 'edead', k: data.k, rt }, socket);
       return;
     }
 
